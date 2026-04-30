@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 
-type Extracted = { title: string; text: string; wordCount: number }
+type Extracted = { title: string; text: string; wordCount: number; truncated?: boolean }
 type State =
   | { status: 'loading' }
   | { status: 'ready'; data: Extracted }
@@ -74,6 +74,11 @@ export function Popup() {
           <div className="text-muted text-xs">
             {state.data.wordCount.toLocaleString()} words
           </div>
+          {state.data.truncated && (
+            <div className="text-muted text-xs">
+              Multi-page story — only this page will be read.
+            </div>
+          )}
           <button
             onClick={onRead}
             className="w-full py-2 px-3 text-bg bg-accent hover:opacity-90 text-left"

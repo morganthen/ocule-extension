@@ -128,3 +128,44 @@ To load: Chrome - Extensions - Developer mode on - Load unpacked - select dist/
 - No banner comments, no "Phase 1:" headers
 - Terse, match the restraint of the main Oculé codebase
 - TypeScript strict mode on
+
+## Site-Specific Extraction Overrides
+
+The extension uses a `SITE_OVERRIDES` map in `site-overrides.js` (or inline in the content script) to bypass Readability for sites where it misidentifies the main content block. This is the canonical pattern for site compatibility fixes going forward.
+
+### Architecture
+
+Before running Readability, the content script calls `extractWithOverride()`. If the current hostname matches a known domain, the override function returns `{ title, text, truncated }` directly and Readability is skipped entirely. If no override matches, or the matched element has less than 100 characters of text, it falls through to Readability as normal.
+
+### Supported Site Overrides
+
+| Domain                | Content Selector              | Notes                                     |
+| --------------------- | ----------------------------- | ----------------------------------------- |
+| `fanfiction.net`      | `#storytext, .storytext`      | Title from `#profile_top b.xcontrast_txt` |
+| `archiveofourown.org` | `#chapters`                   | Title from `h2.title.heading`             |
+| `literotica.com`      | `.aa_ht, #article_body`       | Paginated; `hasMore` flag set             |
+| `royalroad.com`       | `.chapter-content`            | Title from `.fic-header h1`               |
+| `wattpad.com`         | `.page-pane pre, .story-text` | Paginated; `hasMore` flag set             |
+| `scribblehub.com`     | `#chp_raw, .chp_raw`          | Title from `.chapter-title`               |
+
+### The `truncated` Flag
+
+When `hasMore` is `true`, the extracted result carries `truncated: true`. The popup UI uses this to show a notice that only the current page was captured, prompting the user to navigate to page 2 and re-run if needed.
+
+### Adding New Overrides
+
+Add a new entry to `SITE_OVERRIDES` in `site-overrides.js`:
+
+```js
+'example.com': () => ({
+  contentEl: document.querySelector('.your-selector'),
+  titleEl:   document.querySelector('h1'),
+  hasMore:   false,
+}),
+```
+
+Verify the selector by opening a page on that site, right-clicking the prose, and inspecting the element. Test that `contentEl.innerText.trim().length > 100` resolves to true on a real story page.
+
+### Domain Matching
+
+The `host` is stripped of `www.` before comparison, so both `www.royalroad.com` and `royalroad.com` resolve correctly. Subdomains are also handled via `host.endsWith('.' + domain)`.

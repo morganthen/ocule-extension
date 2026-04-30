@@ -1,7 +1,8 @@
 import { Readability } from '@mozilla/readability'
+import { extractWithOverride } from './site-overrides'
 
 type ExtractResponse =
-  | { ok: true; title: string; text: string; wordCount: number }
+  | { ok: true; title: string; text: string; wordCount: number; truncated: boolean }
   | { ok: false; reason: string }
 
 const PRE_STRIP = [
@@ -57,6 +58,18 @@ const TEXT_BOILERPLATE: RegExp[] = [
 
 function extract(): ExtractResponse {
   try {
+    const override = extractWithOverride()
+    if (override) {
+      const wordCount = override.text.split(/\s+/).filter(Boolean).length
+      return {
+        ok: true,
+        title: override.title,
+        text: override.text,
+        wordCount,
+        truncated: override.truncated,
+      }
+    }
+
     const html = document.documentElement.outerHTML
     const doc = new DOMParser().parseFromString(html, 'text/html')
     const base = doc.createElement('base')
@@ -88,7 +101,7 @@ function extract(): ExtractResponse {
     text = text.replace(/\s+/g, ' ').trim()
     if (!text) return { ok: false, reason: 'empty text after trim' }
     const wordCount = text.split(/\s+/).filter(Boolean).length
-    return { ok: true, title, text, wordCount }
+    return { ok: true, title, text, wordCount, truncated: false }
   } catch (e) {
     return { ok: false, reason: `threw: ${(e as Error).message}` }
   }
@@ -98,7 +111,12 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg?.type !== 'EXTRACT') return
   const result = extract()
   if (result.ok) {
-    sendResponse({ title: result.title, text: result.text, wordCount: result.wordCount })
+    sendResponse({
+      title: result.title,
+      text: result.text,
+      wordCount: result.wordCount,
+      truncated: result.truncated,
+    })
   } else {
     sendResponse({ error: result.reason })
   }
